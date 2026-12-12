@@ -1,0 +1,47 @@
+/* AURELIA — The Gilded Labyrinth: page shell.
+   The game itself renders on one canvas; this sheet only frames it
+   like a gilded plaque on a dark wall and keeps it centred. */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background:
+    radial-gradient(1200px 700px at 50% 30%, #14264a 0%, #041a12 55%, #03060f 100%);
+  color: #f3e5c0;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+#stage {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+#game {
+  width: min(1280px, 100%);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  display: block;
+  border: 2px solid #b98a2f;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 6px #06231a,
+    0 0 0 8px #6d521c,
+    0 24px 70px rgba(0, 0, 0, 0.75),
+    0 0 90px rgba(255, 190, 70, 0.14);
+  background: #050b18;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#fallback {
+  text-align: center;
+  letter-spacing: 0.12em;
+}
