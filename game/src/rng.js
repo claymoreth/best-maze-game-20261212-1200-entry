@@ -1,4 +1,4 @@
-// Deterministic seeded random numbers for AURELIA.
+// Deterministic seeded random numbers for LUCIFERO'S LABYRINTH.
 // Every sector is generated from a seed, so a run can be replayed,
 // screenshot states are stable, and the maze fuzzer can sweep seeds.
 

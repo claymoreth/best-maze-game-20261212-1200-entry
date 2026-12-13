@@ -1,6 +1,7 @@
-// AURELIA — The Gilded Labyrinth, entered in make.fun's best maze
-// game bounty. The game itself is plain static files under game/
-// (index.html, ES modules, generated raster art, no network, no
+// LUCIFERO'S LABYRINTH — Liebe and the Last Lantern, entered in
+// make.fun's best maze game bounty. The game itself is plain static
+// files under game/ (index.html, ES modules, generated raster art,
+// no network, no
 // build step). This program hands it in: it copies game/ and
 // screenshots/ beside this file into /output and writes
 // /output/dossier.json with the kit's vendored buildDossier, the

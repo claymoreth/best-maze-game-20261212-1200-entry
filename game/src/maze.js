@@ -1,4 +1,4 @@
-// Maze generation and route-finding for AURELIA — The Gilded Labyrinth.
+// Maze generation and route-finding for LUCIFERO'S LABYRINTH.
 // A sector is a grid of cells: 1 is obsidian wall, 0 is open floor.
 // The generator carves a perfect maze with an iterative backtracker,
 // braids a few loops into it so wrong turns can be recovered, then
@@ -12,7 +12,7 @@ export const SECTORS = [
   { name: "II · Hall of Veins", size: 19, gems: 8, sentinels: 1, sealed: true, par: 75 },
   { name: "III · The Drowned Court", size: 23, gems: 10, sentinels: 2, sealed: true, par: 110 },
   { name: "IV · Gallery of Echoes", size: 27, gems: 12, sentinels: 3, sealed: true, par: 150 },
-  { name: "V · Heart of Aurelia", size: 31, gems: 14, sentinels: 4, sealed: true, par: 200 },
+  { name: "V · Heart of the Labyrinth", size: 31, gems: 14, sentinels: 4, sealed: true, par: 200 },
 ];
 
 const DIRS = [

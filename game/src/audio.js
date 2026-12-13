@@ -1,10 +1,10 @@
-// Original synthesized audio for AURELIA — The Gilded Labyrinth.
+// Original synthesized audio for LUCIFERO'S LABYRINTH.
 // No audio files: a slow dorian pad with a wandering plucked melody
 // for the halls, a warmer swell for victory, and small crafted
 // effects for steps, gems, the seal key, sentinels and the portal.
 // Everything runs through one master gain with volume and mute.
 
-export class AureliaAudio {
+export class LabyrinthAudio {
   constructor() {
     this.ctx = null;
     this.master = null;

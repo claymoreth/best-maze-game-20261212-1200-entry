@@ -1,10 +1,13 @@
-// AURELIA — The Gilded Labyrinth: game state, input and the main loop.
-// You are the lantern keeper descending five sealed sectors. Walk the
-// halls, fill the map, take the seal key, gather star gems, dodge the
-// sentinel wraiths and reach the golden portal — timed and counted.
+// LUCIFERO'S LABYRINTH — Liebe and the Last Lantern: game state,
+// input and the main loop.
+// You are Liebe, the lantern keeper, descending five sealed sectors
+// of emerald and gold. Walk the halls and a golden trail marks your
+// route while the panel map fills in; take the seal key, gather star
+// gems, dodge Lucifero and reach the golden portal — timed, counted,
+// and lit by particle bursts on every prize.
 
 import { SECTORS, generateSector, findPath, isFloor, distanceField } from "./maze.js";
-import { AureliaAudio } from "./audio.js";
+import { LabyrinthAudio } from "./audio.js";
 import {
   VIEW, MAZE_BOX, PANEL, cellSize, formatTime,
   drawMenu, drawHowTo, drawPlay, drawOverlay,
@@ -12,16 +15,16 @@ import {
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
-const audio = new AureliaAudio();
+const audio = new LabyrinthAudio();
 
 const assets = {};
-for (const name of ["backdrop", "floor", "wall", "portal", "hero", "sentinel", "mapbg"]) {
+for (const name of ["keyart", "floor2", "wall2", "portal", "hero", "sentinel"]) {
   const img = new Image();
   img.src = `assets/${name}.jpg`;
   assets[name] = img;
 }
 
-const SAVE_KEY = "aurelia-gilded-labyrinth-v1";
+const SAVE_KEY = "luciferos-labyrinth-v2";
 function loadSave() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -47,6 +50,8 @@ const state = {
   fromCell: null,
   toCell: null,
   sentinels: [],
+  trail: [],
+  particles: [],
   gemsLeft: [],
   gemsGot: 0,
   hasKey: false,
@@ -100,6 +105,8 @@ function startSector(index) {
     home, phase: i * 1.7, moveTimer: 0.4 + i * 0.23, from: null, to: null, t: 0,
   }));
   state.objective = objectiveText();
+  state.trail = [{ x: s.start.x, y: s.start.y }];
+  state.particles = [];
   revealAround(state.player.x, state.player.y);
   state.screen = "play";
   setButtons();
@@ -137,10 +144,26 @@ function pathTo(tx, ty) {
   if (path) state.moveQueue = path;
 }
 
+// Particle burst in cell coordinates; the renderer maps them onto
+// the board. Purely celebratory — gems, the seal key, the portal.
+function burst(cell, color, count) {
+  for (let i = 0; i < count; i++) {
+    const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
+    const speed = 1.4 + Math.random() * 2.2;
+    state.particles.push({
+      x: cell.x, y: cell.y,
+      vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 0.7,
+      life: 1, r: 2 + Math.random() * 3, color,
+    });
+  }
+  if (state.particles.length > 220) state.particles.splice(0, state.particles.length - 220);
+}
+
 function arriveAt(cell) {
   state.player.x = cell.x;
   state.player.y = cell.y;
   state.steps++;
+  state.trail.push({ x: cell.x, y: cell.y });
   audio.stepSound();
   revealAround(cell.x, cell.y);
   const s = state.sector;
@@ -148,12 +171,15 @@ function arriveAt(cell) {
   if (gemIndex >= 0) {
     state.gemsLeft.splice(gemIndex, 1);
     state.gemsGot++;
+    burst(cell, "#8fe9ff", 16);
     audio.gem();
   }
   if (s.sealKey && !state.hasKey && s.sealKey.x === cell.x && s.sealKey.y === cell.y) {
     state.hasKey = true;
     state.portalOpen = true;
     state.objective = objectiveText();
+    burst(cell, "#ffe9a8", 26);
+    burst(s.exit, "#ffd76a", 30);
     audio.keyPickup();
     setTimeout(() => audio.unseal(), 260);
   }
@@ -183,7 +209,7 @@ function sectorWon() {
     state.screen = "victory";
     state.overlayTitle = "THE LABYRINTH YIELDS";
     state.overlayLines = [
-      "You stepped through the Heart of Aurelia, lantern still lit.",
+      "You stepped through the Heart of the Labyrinth, lantern still lit.",
       `Full descent: ${formatTime(state.totalTime)} · ${state.totalSteps} steps · ${state.totalGems} star gems`,
       "The gilded halls remember your route, Liebe.",
     ];
@@ -227,6 +253,8 @@ function sentinelCaught() {
     state.moveQueue = [];
     state.fromCell = null;
     state.toCell = null;
+    state.trail = [{ x: state.player.x, y: state.player.y }];
+    burst(state.player, "#ff8a7a", 20);
     state.invulnUntil = performance.now() + 2500;
     revealAround(state.player.x, state.player.y);
   }
@@ -282,7 +310,18 @@ function updateSentinels(dt) {
   }
 }
 
+function updateParticles(dt) {
+  for (const p of state.particles) {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 2.6 * dt;
+    p.life -= dt * 1.15;
+  }
+  state.particles = state.particles.filter((p) => p.life > 0);
+}
+
 function update(dt) {
+  updateParticles(dt);
   if (state.screen !== "play") return;
   state.elapsed += dt;
   if (!state.toCell && state.moveQueue.length > 0) {
@@ -313,45 +352,49 @@ function button(id, label, x, y, w, h, primary, action) {
 function setButtons() {
   const cx = VIEW.w / 2;
   if (state.screen === "menu") {
+    // Buttons sit right of Liebe's lantern, over the labyrinth floor.
+    const bx = cx - 120;
     state.buttons = [
-      button("play", state.save.unlocked > 1 ? "Continue the Descent" : "Begin the Descent", cx - 190, 336, 380, 56, true, () => {
+      button("play", state.save.unlocked > 1 ? "Continue the Descent" : "Begin the Descent", bx, 262, 400, 58, true, () => {
         state.totalTime = 0; state.totalSteps = 0; state.totalGems = 0;
         startSector(Math.min(state.save.unlocked - 1, SECTORS.length - 1));
       }),
-      button("restart-run", "New Descent from Sector I", cx - 190, 406, 380, 50, false, () => {
+      button("restart-run", "New Descent from Sector I", bx, 334, 400, 52, false, () => {
         state.totalTime = 0; state.totalSteps = 0; state.totalGems = 0;
         startSector(0);
       }),
-      button("howto", "How to Descend", cx - 190, 470, 380, 50, false, () => { state.screen = "howto"; setButtons(); }),
-      button("mute", audio.muted ? "Sound: Off" : "Sound: On", cx - 190, 534, 380, 50, false, toggleMute),
+      button("howto", "How to Descend", bx, 398, 400, 52, false, () => { state.screen = "howto"; setButtons(); }),
+      button("mute", audio.muted ? "Sound: Off" : "Sound: On", bx, 462, 400, 52, false, toggleMute),
     ];
   } else if (state.screen === "howto") {
     state.buttons = [
-      button("back", "Back", cx - 130, 548, 260, 52, true, () => { state.screen = "menu"; setButtons(); }),
+      button("back", "Back", cx - 130, 566, 260, 52, true, () => { state.screen = "menu"; setButtons(); }),
     ];
   } else if (state.screen === "play") {
+    const bw = (PANEL.w - 40 - 16) / 3;
+    const by = PANEL.y + PANEL.h - 56;
     state.buttons = [
-      button("pause", "Pause", PANEL.x + 22, PANEL.y + PANEL.h - 58, 138, 42, false, pauseGame),
-      button("restart", "Restart", PANEL.x + 172, PANEL.y + PANEL.h - 58, 138, 42, false, () => startSector(state.sectorIndex)),
-      button("menu", "Menu", PANEL.x + 322, PANEL.y + PANEL.h - 58, 138, 42, false, toMenu),
+      button("pause", "Pause", PANEL.x + 20, by, bw, 42, false, pauseGame),
+      button("restart", "Restart", PANEL.x + 28 + bw, by, bw, 42, false, () => startSector(state.sectorIndex)),
+      button("menu", "Menu", PANEL.x + 36 + bw * 2, by, bw, 42, false, toMenu),
     ];
   } else if (state.screen === "paused") {
     state.buttons = [
-      button("resume", "Resume", cx - 150, 400, 300, 52, true, resumeGame),
-      button("restart2", "Restart Sector", cx - 150, 464, 300, 48, false, () => startSector(state.sectorIndex)),
+      button("resume", "Resume", cx - 150, 452, 300, 52, true, resumeGame),
+      button("restart2", "Restart Sector", cx - 150, 516, 300, 48, false, () => startSector(state.sectorIndex)),
     ];
   } else if (state.screen === "sectorwin") {
     state.buttons = [
-      button("next", "Descend Deeper", cx - 170, 452, 340, 56, true, () => startSector(state.sectorIndex + 1)),
-      button("menu2", "Menu", cx - 170, 520, 340, 48, false, toMenu),
+      button("next", "Descend Deeper", cx - 170, 478, 340, 54, true, () => startSector(state.sectorIndex + 1)),
+      button("menu2", "Menu", cx - 170, 538, 340, 46, false, toMenu),
     ];
   } else if (state.screen === "victory" || state.screen === "gameover") {
     state.buttons = [
-      button("again", "Descend Again", cx - 170, 452, 340, 56, true, () => {
+      button("again", "Descend Again", cx - 170, 478, 340, 54, true, () => {
         state.totalTime = 0; state.totalSteps = 0; state.totalGems = 0;
         startSector(0);
       }),
-      button("menu3", "Menu", cx - 170, 520, 340, 48, false, toMenu),
+      button("menu3", "Menu", cx - 170, 538, 340, 46, false, toMenu),
     ];
   }
 }
@@ -484,6 +527,7 @@ function applyShot(shot) {
       state.player.x = cell.x;
       state.player.y = cell.y;
       state.steps++;
+      state.trail.push({ x: cell.x, y: cell.y });
       revealAround(cell.x, cell.y);
       const gi = state.gemsLeft.findIndex((g) => g.x === cell.x && g.y === cell.y);
       if (gi >= 0) { state.gemsLeft.splice(gi, 1); state.gemsGot++; }
@@ -496,6 +540,7 @@ function applyShot(shot) {
     state.player.py = state.player.y;
     state.elapsed = shot === "play" ? 41 : 96;
     state.objective = objectiveText();
+    burst(state.player, "#ffe9a8", 14);
     if (shot === "win") {
       state.hasKey = true;
       state.portalOpen = true;
@@ -511,4 +556,4 @@ if (shot) applyShot(shot);
 requestAnimationFrame(frame);
 
 // Test hook: lets the maker's own verification drive the real game.
-window.__aurelia = { state, startSector, pathTo, queueStep, SECTORS };
+window.__labyrinth = { state, startSector, pathTo, queueStep, SECTORS };
