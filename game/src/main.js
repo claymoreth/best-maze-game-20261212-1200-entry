@@ -1,15 +1,15 @@
 // LUCIFERO'S LABYRINTH — Liebe and the Last Lantern: game state,
 // input and the main loop.
 // You are Liebe, the lantern keeper, descending five sealed sectors
-// of emerald and gold. Walk the halls and a golden trail marks your
-// route while the panel map fills in; take the seal key, gather star
+// of a royal palace. Walk the halls and an amber trail marks your
+// route while the round map fills in; take the seal key, gather star
 // gems, dodge Lucifero and reach the golden portal — timed, counted,
 // and lit by particle bursts on every prize.
 
 import { SECTORS, generateSector, findPath, isFloor, distanceField } from "./maze.js";
 import { LabyrinthAudio } from "./audio.js";
 import {
-  VIEW, MAZE_BOX, PANEL, cellSize, formatTime,
+  VIEW, MAZE_BOX, cellSize, formatTime,
   drawMenu, drawHowTo, drawPlay, drawOverlay,
 } from "./render.js";
 
@@ -18,7 +18,7 @@ const ctx = canvas.getContext("2d");
 const audio = new LabyrinthAudio();
 
 const assets = {};
-for (const name of ["keyart", "floor2", "wall2", "portal", "hero", "sentinel"]) {
+for (const name of ["palace", "marble", "ivory", "portal", "hero", "sentinel"]) {
   const img = new Image();
   img.src = `assets/${name}.jpg`;
   assets[name] = img;
@@ -46,6 +46,7 @@ const state = {
   explored: [],
   player: { x: 1, y: 1, px: 1, py: 1 },
   moveQueue: [],
+  bufferedDir: null,
   moveT: 0,
   fromCell: null,
   toCell: null,
@@ -64,6 +65,7 @@ const state = {
   totalGems: 0,
   invulnUntil: 0,
   objective: "",
+  bannerUntil: 0,
   buttons: [],
   hoverId: null,
   overlayTitle: "",
@@ -74,7 +76,9 @@ const state = {
 audio.setVolume(state.save.volume);
 audio.muted = state.save.muted;
 
-const MOVE_MS = 150;
+// Brisk cell step; chained with leftover frame time and linear
+// easing so held-key walking is continuous, never stop-start.
+const MOVE_MS = 115;
 
 function objectiveText() {
   if (!state.sector) return "";
@@ -90,6 +94,7 @@ function startSector(index) {
   state.explored = Array.from({ length: s.size }, () => new Array(s.size).fill(false));
   state.player = { x: s.start.x, y: s.start.y, px: s.start.x, py: s.start.y };
   state.moveQueue = [];
+  state.bufferedDir = null;
   state.fromCell = null;
   state.toCell = null;
   state.gemsLeft = s.gems.map((g) => ({ ...g }));
@@ -105,6 +110,7 @@ function startSector(index) {
     home, phase: i * 1.7, moveTimer: 0.4 + i * 0.23, from: null, to: null, t: 0,
   }));
   state.objective = objectiveText();
+  state.bannerUntil = performance.now() + 4200;
   state.trail = [{ x: s.start.x, y: s.start.y }];
   state.particles = [];
   revealAround(state.player.x, state.player.y);
@@ -134,6 +140,39 @@ function queueStep(dx, dy) {
     return;
   }
   if (state.moveQueue.length < 24) state.moveQueue.push({ x: nx, y: ny });
+}
+
+function startStep(cell) {
+  state.fromCell = { x: state.player.x, y: state.player.y };
+  state.toCell = cell;
+  state.moveT = 0;
+}
+
+// Manual direction press: cancels any click-pathfind route, starts
+// immediately when idle, reverses instantly mid-step, otherwise
+// buffers the turn so a quick tap at an intersection registers on
+// arrival instead of queueing behind stale steps.
+function pressDir(dx, dy) {
+  const s = state.sector;
+  state.moveQueue = [];
+  if (state.toCell) {
+    const curDx = state.toCell.x - state.fromCell.x;
+    const curDy = state.toCell.y - state.fromCell.y;
+    if (dx === -curDx && dy === -curDy) {
+      const back = state.fromCell;
+      state.fromCell = state.toCell;
+      state.toCell = back;
+      state.moveT = 1 - state.moveT;
+      state.bufferedDir = null;
+      return;
+    }
+    state.bufferedDir = { dx, dy };
+    return;
+  }
+  const nx = state.player.x + dx;
+  const ny = state.player.y + dy;
+  if (isFloor(s.grid, s.size, nx, ny)) startStep({ x: nx, y: ny });
+  else audio.bump();
 }
 
 function pathTo(tx, ty) {
@@ -178,6 +217,7 @@ function arriveAt(cell) {
     state.hasKey = true;
     state.portalOpen = true;
     state.objective = objectiveText();
+    state.bannerUntil = performance.now() + 4200;
     burst(cell, "#ffe9a8", 26);
     burst(s.exit, "#ffd76a", 30);
     audio.keyPickup();
@@ -251,6 +291,7 @@ function sentinelCaught() {
     state.player.px = state.player.x;
     state.player.py = state.player.y;
     state.moveQueue = [];
+    state.bufferedDir = null;
     state.fromCell = null;
     state.toCell = null;
     state.trail = [{ x: state.player.x, y: state.player.y }];
@@ -320,27 +361,60 @@ function updateParticles(dt) {
   state.particles = state.particles.filter((p) => p.life > 0);
 }
 
+// Next cell to walk into when idle: a buffered manual turn wins,
+// then the currently held direction, then the pathfind queue.
+function nextStepCell() {
+  const s = state.sector;
+  const tryDir = (dx, dy) => {
+    const nx = state.player.x + dx;
+    const ny = state.player.y + dy;
+    return isFloor(s.grid, s.size, nx, ny) ? { x: nx, y: ny } : null;
+  };
+  if (state.bufferedDir) {
+    const cell = tryDir(state.bufferedDir.dx, state.bufferedDir.dy);
+    state.bufferedDir = null;
+    if (cell) return cell;
+  }
+  if (held.size > 0) {
+    const code = [...held][held.size - 1];
+    const cell = tryDir(KEY_DIRS[code][0], KEY_DIRS[code][1]);
+    if (cell) return cell;
+  }
+  return state.moveQueue.length > 0 ? state.moveQueue.shift() : null;
+}
+
 function update(dt) {
   updateParticles(dt);
   if (state.screen !== "play") return;
   state.elapsed += dt;
-  if (!state.toCell && state.moveQueue.length > 0) {
-    state.fromCell = { x: state.player.x, y: state.player.y };
-    state.toCell = state.moveQueue.shift();
-    state.moveT = 0;
-  }
-  if (state.toCell) {
-    state.moveT += (dt * 1000) / MOVE_MS;
-    const k = Math.min(1, state.moveT);
-    const ease = k * k * (3 - 2 * k);
-    state.player.px = state.fromCell.x + (state.toCell.x - state.fromCell.x) * ease;
-    state.player.py = state.fromCell.y + (state.toCell.y - state.fromCell.y) * ease;
-    if (k >= 1) {
-      const arrived = state.toCell;
-      state.fromCell = null;
-      state.toCell = null;
-      arriveAt(arrived);
+  // Movement chains within the frame: leftover time after arriving
+  // carries into the next step (buffered turn first, then the held
+  // key, then the click-pathfind queue), so there is never a dead
+  // frame or interval gap between cells. Linear easing keeps the
+  // speed constant across cell boundaries — no stop-start feel.
+  let budgetMs = dt * 1000;
+  for (let guard = 0; guard < 8; guard++) {
+    if (!state.toCell) {
+      const next = nextStepCell();
+      if (!next) break;
+      startStep(next);
     }
+    const remainMs = (1 - state.moveT) * MOVE_MS;
+    if (budgetMs < remainMs) {
+      state.moveT += budgetMs / MOVE_MS;
+      budgetMs = 0;
+    } else {
+      budgetMs -= remainMs;
+      state.moveT = 1;
+    }
+    state.player.px = state.fromCell.x + (state.toCell.x - state.fromCell.x) * state.moveT;
+    state.player.py = state.fromCell.y + (state.toCell.y - state.fromCell.y) * state.moveT;
+    if (state.moveT < 1) break;
+    const arrived = state.toCell;
+    state.fromCell = null;
+    state.toCell = null;
+    arriveAt(arrived);
+    if (state.screen !== "play" || budgetMs <= 0) break;
   }
   if (state.screen === "play") updateSentinels(dt);
 }
@@ -352,31 +426,32 @@ function button(id, label, x, y, w, h, primary, action) {
 function setButtons() {
   const cx = VIEW.w / 2;
   if (state.screen === "menu") {
-    // Buttons sit right of Liebe's lantern, over the labyrinth floor.
-    const bx = cx - 120;
+    // v3 split screen: buttons fill the left editorial panel.
+    const bx = 46;
+    const bw = 394;
     state.buttons = [
-      button("play", state.save.unlocked > 1 ? "Continue the Descent" : "Begin the Descent", bx, 262, 400, 58, true, () => {
+      button("play", state.save.unlocked > 1 ? "Continue the Descent" : "Begin the Descent", bx, 322, bw, 54, true, () => {
         state.totalTime = 0; state.totalSteps = 0; state.totalGems = 0;
         startSector(Math.min(state.save.unlocked - 1, SECTORS.length - 1));
       }),
-      button("restart-run", "New Descent from Sector I", bx, 334, 400, 52, false, () => {
+      button("restart-run", "New Descent from Sector I", bx, 386, bw, 48, false, () => {
         state.totalTime = 0; state.totalSteps = 0; state.totalGems = 0;
         startSector(0);
       }),
-      button("howto", "How to Descend", bx, 398, 400, 52, false, () => { state.screen = "howto"; setButtons(); }),
-      button("mute", audio.muted ? "Sound: Off" : "Sound: On", bx, 462, 400, 52, false, toggleMute),
+      button("howto", "How to Descend", bx, 444, bw, 48, false, () => { state.screen = "howto"; setButtons(); }),
+      button("mute", audio.muted ? "Sound: Off" : "Sound: On", bx, 502, bw, 48, false, toggleMute),
     ];
   } else if (state.screen === "howto") {
     state.buttons = [
-      button("back", "Back", cx - 130, 566, 260, 52, true, () => { state.screen = "menu"; setButtons(); }),
+      button("back", "Back", 52, 612, 240, 50, true, () => { state.screen = "menu"; setButtons(); }),
     ];
   } else if (state.screen === "play") {
-    const bw = (PANEL.w - 40 - 16) / 3;
-    const by = PANEL.y + PANEL.h - 56;
+    // Floating HUD: pause top-right beside the hearts pill,
+    // restart/menu as bottom-left pills over the dimmed art.
     state.buttons = [
-      button("pause", "Pause", PANEL.x + 20, by, bw, 42, false, pauseGame),
-      button("restart", "Restart", PANEL.x + 28 + bw, by, bw, 42, false, () => startSector(state.sectorIndex)),
-      button("menu", "Menu", PANEL.x + 36 + bw * 2, by, bw, 42, false, toMenu),
+      button("pause", "Pause", 1152, 14, 112, 46, false, pauseGame),
+      button("restart", "Restart", 16, 668, 118, 42, false, () => startSector(state.sectorIndex)),
+      button("menu", "Menu", 144, 668, 96, 42, false, toMenu),
     ];
   } else if (state.screen === "paused") {
     state.buttons = [
@@ -438,7 +513,7 @@ window.addEventListener("keydown", (ev) => {
     audio.ensure();
     if (state.screen === "play" && !held.has(ev.code)) {
       held.add(ev.code);
-      queueStep(KEY_DIRS[ev.code][0], KEY_DIRS[ev.code][1]);
+      pressDir(KEY_DIRS[ev.code][0], KEY_DIRS[ev.code][1]);
     }
     return;
   }
@@ -488,18 +563,10 @@ canvas.addEventListener("pointerdown", (ev) => {
   }
 });
 
-// Held-key continuous walking: while a direction is held and the
-// keeper is idle, keep stepping that way.
-setInterval(() => {
-  if (state.screen !== "play" || held.size === 0) return;
-  if (!state.toCell && state.moveQueue.length === 0) {
-    const code = [...held][held.size - 1];
-    queueStep(KEY_DIRS[code][0], KEY_DIRS[code][1]);
-  }
-}, 90);
-
 function frame(now) {
-  const dt = Math.min(0.05, (now - state.lastTick) / 1000);
+  // Cap only guards tab-switch jumps; a tighter cap would run the
+  // game in slow motion whenever the frame rate dips.
+  const dt = Math.min(0.12, (now - state.lastTick) / 1000);
   state.lastTick = now;
   update(dt);
   if (state.screen === "menu") drawMenu(ctx, state, assets, now);
@@ -540,6 +607,7 @@ function applyShot(shot) {
     state.player.py = state.player.y;
     state.elapsed = shot === "play" ? 41 : 96;
     state.objective = objectiveText();
+    state.bannerUntil = performance.now() + 60000;
     burst(state.player, "#ffe9a8", 14);
     if (shot === "win") {
       state.hasKey = true;

@@ -1,6 +1,6 @@
-/* LUCIFERO'S LABYRINTH — Liebe and the Last Lantern: page shell (v2).
-   The game renders on one canvas; this sheet frames it like a
-   gilded emerald plaque in dark mist and keeps it centred. */
+/* LUCIFERO'S LABYRINTH — Liebe and the Last Lantern: page shell
+   (Royal Palace Gold). The game renders on one canvas; this sheet
+   frames it like a gilded plaque on a sunlit palace wall. */
 
 * { box-sizing: border-box; }
 
@@ -9,8 +9,9 @@ html, body {
   padding: 0;
   min-height: 100%;
   background:
-    radial-gradient(1200px 700px at 50% 30%, #0c3a2c 0%, #06231e 55%, #020c0e 100%);
-  color: #f7ecd2;
+    radial-gradient(900px 520px at 50% 18%, rgba(255, 226, 160, 0.5) 0%, rgba(255, 226, 160, 0) 60%),
+    radial-gradient(1200px 700px at 50% 30%, #fffdf6 0%, #fdf6e3 55%, #efdcb4 100%);
+  color: #33261a;
   font-family: Georgia, "Times New Roman", serif;
 }
 
@@ -27,15 +28,15 @@ html, body {
   height: auto;
   aspect-ratio: 16 / 9;
   display: block;
-  border: 2px solid #b98a2f;
+  border: 2px solid #c99b3a;
   border-radius: 14px;
   box-shadow:
-    0 0 0 6px #06231e,
-    0 0 0 8px #6d521c,
-    0 24px 70px rgba(0, 0, 0, 0.8),
-    0 0 90px rgba(46, 230, 168, 0.16),
-    0 0 140px rgba(255, 190, 70, 0.14);
-  background: #03120d;
+    0 0 0 5px #fdf8ec,
+    0 0 0 7px #b98a2f,
+    0 0 0 9px rgba(201, 155, 58, 0.35),
+    0 28px 80px rgba(140, 105, 50, 0.45),
+    0 0 110px rgba(255, 214, 130, 0.45);
+  background: #fdf8ec;
   cursor: pointer;
   touch-action: none;
   user-select: none;
